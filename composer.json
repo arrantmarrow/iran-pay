@@ -1,0 +1,9 @@
+{
+  "name": "arrantmarrow/iran-pay",
+  "description": "Framework-agnostic PHP package for Iranian payment gateways (Zarinpal, Zibal) and SMS providers (Kavenegar, SMS.ir), with fake drivers for testing.",
+  "type": "library",
+  "license": "MIT",
+  "require": { "php": ">=8.1", "ext-json": "*" },
+  "autoload": { "psr-4": { "IranPay\\": "src/" } },
+  "scripts": { "test": "php tests/run.php" }
+}

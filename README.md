@@ -1,0 +1,99 @@
+# iran-pay
+
+پکیج PHP برای درگاه‌های پرداخت و پنل‌های پیامکی ایرانی. به فریم‌ورک خاصی وابسته نیست (Laravel، Symfony، وردپرس یا PHP ساده) و هیچ وابستگی بیرونی ندارد.
+
+| بخش | سرویس‌ها |
+|---|---|
+| پرداخت | زرین‌پال (v4، با حالت sandbox)، زیبال |
+| پیامک | کاوه‌نگار (متن آزاد و `verify/lookup`)، SMS.ir (متن آزاد و قالب) |
+| تست | `FakeGateway`، `FakeSms` و `FakeHttp` برای تست پروژه‌ی خودتان، بدون شبکه |
+
+**مبلغ‌ها همه به تومان‌اند.** تبدیل به ریال (برای زیبال) خودکار انجام می‌شود.
+
+> **توجه:** درخواست‌ها طبق مستندات رسمی هر سرویس نوشته شده و با پاسخ‌های ساختگی تست شده‌اند. با حساب واقعی هیچ‌کدام امتحان نشده‌اند (درگاه آزمایشی زرین‌پال و زیبال را برای اولین بار خودتان امتحان کنید).
+
+## نصب
+
+```bash
+composer require arrantmarrow/iran-pay   # پس از ثبت در Packagist
+```
+
+تا آن زمان در `composer.json` پروژه:
+
+```json
+{ "repositories": [{ "type": "vcs", "url": "https://github.com/arrantmarrow/iran-pay" }] }
+```
+
+## پرداخت
+
+```php
+use IranPay\Http\CurlClient;
+use IranPay\Payment\ZarinpalGateway;
+
+$gateway = new ZarinpalGateway('MERCHANT-ID', new CurlClient(), sandbox: false);
+
+// ۱) ساخت پرداخت و فرستادن کاربر به درگاه
+$start = $gateway->create(50000, 'https://shop.example/callback', 'سفارش ۷');
+// $start->transactionId را کنار سفارش ذخیره کنید
+header('Location: ' . $start->payUrl);
+
+// ۲) در آدرس بازگشت (callback)
+$id = $gateway->callbackTransactionId($_GET);
+$order = findOrderByTransactionId($id);              // مبلغ را از دیتابیس خودتان بخوانید
+if ($gateway->callbackSucceeded($_GET)) {
+    $receipt = $gateway->verify($id, $order->amountToman);
+    // $receipt->reference = شماره پیگیری، $receipt->alreadyVerified = پرداخت قبلاً تأیید شده بود
+    markPaid($order, $receipt->reference);
+}
+```
+
+قاعده‌های مهم:
+- **مبلغ verify را هرگز از درخواست بازگشت نگیرید**؛ از سفارشی که خودتان ذخیره کرده‌اید.
+- بعد از `verify` موفق، سفارش را فقط یک بار تحویل دهید. اگر `alreadyVerified` برابر `true` بود، یعنی قبلاً تأیید شده است.
+- `TransportException` یعنی **نتیجه نامعلوم است** (قطع شبکه). پرداخت را ناموفق فرض نکنید؛ بعداً دوباره verify کنید.
+- `GatewayException` یعنی درگاه پاسخ داد و درخواست را رد کرد.
+
+زیبال هم همین‌طور است: `new ZibalGateway('MERCHANT', new CurlClient())` (برای تست، merchant برابر `zibal`).
+
+## پیامک
+
+```php
+use IranPay\Sms\KavenegarProvider;
+
+$sms = new KavenegarProvider('API-KEY', new CurlClient(), sender: '10004346');
+$sms->send('09123456789', 'سلام');
+
+// قالب (کد تأیید): پارامترها به ترتیب به %token، %token2، %token3، %token10، %token20 می‌روند.
+// فاصله در سه توکن اول خودکار به نیم‌فاصله تبدیل می‌شود (محدودیت کاوه‌نگار).
+$sms->sendTemplate('09123456789', 'otp-template', ['code' => '123456']);
+```
+
+SMS.ir: `new SmsIrProvider('API-KEY', new CurlClient(), lineNumber: '3000…')` و برای قالب `sendTemplate($mobile, '100000', ['Code' => '1234'])` (کلیدها نام متغیرهای قالب در پنل‌اند).
+
+همه‌ی خطاها از `IranPay\Exception\IranPayException` ارث می‌برند.
+
+## استفاده در Laravel
+
+```php
+// AppServiceProvider::register()
+$this->app->singleton(\IranPay\Payment\Gateway::class, fn () =>
+    new \IranPay\Payment\ZarinpalGateway(config('services.zarinpal.merchant'), new \IranPay\Http\CurlClient()));
+$this->app->singleton(\IranPay\Sms\SmsProvider::class, fn () =>
+    new \IranPay\Sms\KavenegarProvider(config('services.kavenegar.key'), new \IranPay\Http\CurlClient()));
+```
+
+بعد `Gateway` و `SmsProvider` را در کنترلر تزریق کنید. در تست‌ها `FakeGateway` و `FakeSms` را به‌جایشان ببندید.
+
+## تست
+
+```bash
+php tests/run.php
+```
+
+## اضافه کردن سرویس‌دهنده‌ی جدید
+
+یکی از رابط‌های `Gateway` یا `SmsProvider` را پیاده کنید و برای درخواست‌ها از `HttpClient` استفاده کنید تا با `FakeHttp` قابل تست باشد. درخواست ادغام (Pull Request) خوشحال می‌کند.
+
+## مجوز
+
+MIT
