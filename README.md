@@ -90,6 +90,28 @@ $this->app->singleton(\IranPay\Sms\SmsProvider::class, fn () =>
 php tests/run.php
 ```
 
+## تست با سرور ساختگی (بدون شبکه‌ی واقعی)
+
+برای تست پایانه‌به‌پایانه (صفحه‌ی بانک، callback، خواندن کد پیامکی) می‌توانید پروژه‌ی [iran-mock-gateways](https://github.com/arrantmarrow/iran-mock-gateways) را اجرا کنید و میزبان درخواست‌ها را به آن برگردانید. کلاینت زیر فقط میزبان را عوض می‌کند؛ بقیه‌ی کد همان است:
+
+```php
+use IranPay\Http\{CurlClient, HttpClient};
+
+final class MockHost implements HttpClient
+{
+    private CurlClient $inner;
+    public function __construct(private string $mock = 'http://127.0.0.1:8025') { $this->inner = new CurlClient(); }
+    public function request(string $method, string $url, array $data = [], array $headers = [], bool $json = true): array
+    {
+        return $this->inner->request($method, preg_replace('#^https://[^/]+#', $this->mock, $url), $data, $headers, $json);
+    }
+}
+
+$gateway = new ZarinpalGateway('11111111-2222-3333-4444-555555555555', new MockHost());
+```
+
+زرین‌پال، زیبال و کاوه‌نگار با همین روش روی آن اجرا و آزمایش شده‌اند. آدرس صفحه‌ی بانک (`payUrl`) را هم باید به همان میزبان تغییر دهید. توجه: هر دو پروژه از روی مستندات عمومی نوشته شده‌اند و تطابق‌شان با سرویس واقعی ثابت‌شده نیست.
+
 ## اضافه کردن سرویس‌دهنده‌ی جدید
 
 یکی از رابط‌های `Gateway` یا `SmsProvider` را پیاده کنید و برای درخواست‌ها از `HttpClient` استفاده کنید تا با `FakeHttp` قابل تست باشد. درخواست ادغام (Pull Request) خوشحال می‌کند.
