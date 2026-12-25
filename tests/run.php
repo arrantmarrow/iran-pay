@@ -8,7 +8,7 @@ spl_autoload_register(function ($c) {
 use IranPay\Exception\{GatewayException, TransportException};
 use IranPay\Http\FakeHttp;
 use IranPay\Payment\{ZarinpalGateway, ZibalGateway, FakeGateway};
-use IranPay\Sms\{KavenegarProvider, SmsIrProvider, FakeSms};
+use IranPay\Sms\{KavenegarProvider, SmsIrProvider, FarazSmsProvider, FakeSms};
 
 $fail = 0; $n = 0;
 function eq($got, $want, string $label = ''): void {
@@ -98,6 +98,32 @@ $s->sendTemplate('09123456789', '100000', ['Code' => '4321']);
 eq($h->requests[1]['data'], ['mobile' => '09123456789', 'templateId' => 100000, 'parameters' => [['name' => 'Code', 'value' => '4321']]]);
 $h->push(['status' => 0, 'message' => 'bad']);
 throws(fn () => $s->send('x', 'y'), GatewayException::class, 'smsir refused');
+
+// ---- Faraz SMS
+$h = new FakeHttp(); $f = new FarazSmsProvider('FARAZKEY', $h, '90008361');
+$h->push(['status' => 'success', 'message' => '', 'data' => ['id' => 1, 'type' => 'simple', 'status' => 'in-queue']]);
+$f->send('09123456789', 'سلام');
+eq($h->requests[0]['method'], 'POST');
+eq($h->requests[0]['url'], 'https://api.farazsms.com/ws/v1/sms/simple');
+eq($h->requests[0]['headers']['Api-Key'], 'FARAZKEY');
+eq($h->requests[0]['headers']['Content-Type'], 'application/json');
+eq($h->requests[0]['headers']['Accept'], 'application/json');
+eq($h->requests[0]['json'], true);
+eq($h->requests[0]['data'], ['text' => 'سلام', 'recipients' => ['09123456789'], 'line_number' => '90008361', 'number_format' => 'english']);
+$h->push(['status' => 'success', 'message' => '', 'data' => ['id' => 2, 'type' => 'pattern', 'status' => 'in-queue']]);
+$f->sendTemplate('09123456789', 'otp-code', ['var1' => '123456', 'var2' => 'Ali']);
+eq($h->requests[1]['method'], 'POST');
+eq($h->requests[1]['url'], 'https://api.farazsms.com/ws/v1/sms/pattern');
+eq($h->requests[1]['headers']['Api-Key'], 'FARAZKEY');
+eq($h->requests[1]['json'], true);
+eq($h->requests[1]['data'], ['code' => 'otp-code', 'attributes' => ['var1' => '123456', 'var2' => 'Ali'], 'recipient' => '09123456789', 'line_number' => '90008361', 'number_format' => 'english']);
+$h->push(['status' => 'success', 'message' => null, 'data' => ['balanceAmount' => 5000, 'balanceCount' => 25, 'details' => []]]);
+eq($f->balance(), 5000);
+eq($h->requests[2]['method'], 'GET');
+eq($h->requests[2]['url'], 'https://api.farazsms.com/ws/v1/account/balance');
+eq($h->requests[2]['headers']['Api-Key'], 'FARAZKEY');
+$h->push(['status' => 'error', 'data' => null, 'message' => 'Unauthorized']);
+throws(fn () => $f->send('0912', 'x'), GatewayException::class, 'farazsms refused');
 
 // ---- FakeSms
 $f = new FakeSms(); $f->send('0912', 'a'); $f->sendTemplate('0912', 't', ['c' => 1]);
