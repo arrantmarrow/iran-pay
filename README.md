@@ -5,7 +5,7 @@
 | بخش | سرویس‌ها |
 |---|---|
 | پرداخت | زرین‌پال (v4، با حالت sandbox)، زیبال |
-| پیامک | کاوه‌نگار (متن آزاد و `verify/lookup`)، SMS.ir (متن آزاد و قالب) |
+| پیامک | کاوه‌نگار (متن آزاد و `verify/lookup`)، SMS.ir (متن آزاد و قالب)، فراز اس‌ام‌اس (متن آزاد و پترن) |
 | تست | `FakeGateway`، `FakeSms` و `FakeHttp` برای تست پروژه‌ی خودتان، بدون شبکه |
 
 **مبلغ‌ها همه به تومان‌اند.** تبدیل به ریال (برای زیبال) خودکار انجام می‌شود.
@@ -70,6 +70,21 @@ $sms->sendTemplate('09123456789', 'otp-template', ['code' => '123456']);
 
 SMS.ir: `new SmsIrProvider('API-KEY', new CurlClient(), lineNumber: '3000…')` و برای قالب `sendTemplate($mobile, '100000', ['Code' => '1234'])` (کلیدها نام متغیرهای قالب در پنل‌اند).
 
+فراز اس‌ام‌اس ([مستندات](https://docs.farazsms.com)، [وب‌سایت](https://farazsms.com)):
+
+```php
+use IranPay\Sms\FarazSmsProvider;
+
+$sms = new FarazSmsProvider('API-KEY', new CurlClient(), lineNumber: '90008361');
+$sms->send('09123456789', 'سلام');
+
+// پترن (کد تأیید): کلیدها نام متغیرهای پترن در پنل‌اند.
+$sms->sendTemplate('09123456789', 'pattern-code', ['var1' => '123456']);
+
+// موجودی حساب به تومان
+$credit = $sms->balance();
+```
+
 همه‌ی خطاها از `IranPay\Exception\IranPayException` ارث می‌برند.
 
 ## استفاده در Laravel
@@ -80,6 +95,7 @@ $this->app->singleton(\IranPay\Payment\Gateway::class, fn () =>
     new \IranPay\Payment\ZarinpalGateway(config('services.zarinpal.merchant'), new \IranPay\Http\CurlClient()));
 $this->app->singleton(\IranPay\Sms\SmsProvider::class, fn () =>
     new \IranPay\Sms\KavenegarProvider(config('services.kavenegar.key'), new \IranPay\Http\CurlClient()));
+// یا: new \IranPay\Sms\FarazSmsProvider(config('services.farazsms.key'), new \IranPay\Http\CurlClient(), config('services.farazsms.line'));
 ```
 
 بعد `Gateway` و `SmsProvider` را در کنترلر تزریق کنید. در تست‌ها `FakeGateway` و `FakeSms` را به‌جایشان ببندید.
